@@ -2,7 +2,7 @@
 -- hypr-* commands are Nix-built scripts (home-manager/hyprland.nix).
 
 local terminal       = "warp-terminal"
-local fileManager    = "kitty -e yazi" -- TUI, needs a terminal window
+local fileManager    = "nautilus"
 local menu           = "rofi -show drun"
 local webSearch      = "hypr-web-search"
 local calculator     = "hypr-rofi-calc"

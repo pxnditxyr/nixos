@@ -12,6 +12,7 @@
     ./obs.nix
     ./rofi.nix
     ./waybar.nix
+    ./xdg-mime.nix
   ];
 
   # Local warp-terminal build, newer than nixpkgs.

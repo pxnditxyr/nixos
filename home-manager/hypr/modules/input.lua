@@ -1,5 +1,6 @@
 -- https://wiki.hypr.land/Configuring/Basics/Variables/#input
 -- Session keyboard source of truth; services.xserver only affects SDDM.
+-- The waybar layout button toggles via setxkbmap (see home-manager/waybar.nix), not Hyprland.
 
 hl.config({
     input = {
@@ -19,7 +20,7 @@ hl.config({
         touchpad = {
             natural_scroll        = false,
             disable_while_typing  = true,
-            ["tap-to-click"]      = true,
+            tap_to_click          = true,
             drag_lock             = 1,
         },
     },

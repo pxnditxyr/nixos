@@ -1,4 +1,4 @@
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, inputs, ... }:
 
 {
   imports = [
@@ -107,6 +107,9 @@
     allowUnfree = true;
   };
 
+  # Local overlays (overlays/default.nix): anydesk patchelf workaround, etc.
+  nixpkgs.overlays = [ inputs.self.overlays.default ];
+
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
     trusted-users = [ "root" "@wheel" ];
@@ -152,7 +155,16 @@
 
     zenity
     openssl
+
+    nautilus # GUI file manager (Finder-like); default for inode/directory in home-manager/xdg-mime.nix
+    ffmpegthumbnailer # video thumbnails in Nautilus
   ];
+
+
+  # Nautilus support: trash/mounts (gvfs), spacebar preview (sushi), settings backend (dconf).
+  services.gvfs.enable = true;
+  services.gnome.sushi.enable = true;
+  programs.dconf.enable = true;
 
   programs.steam = {
     enable = true;

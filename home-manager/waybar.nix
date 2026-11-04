@@ -1,20 +1,25 @@
 { pkgs, ... }:
 let
-  # Keyboard layout via Hyprland (layouts "us,us" / variants "dvorak," in
-  # hypr/modules/input.lua). setxkbmap only touched XWayland's keymap.
+  # Keyboard layout via setxkbmap (system/X11 level, not Hyprland's switchxkblayout).
   kbLayoutScript = pkgs.writeShellScript "waybar-kb-layout" ''
     set -eu
-    keymap="$(hyprctl devices -j \
-      | ${pkgs.jq}/bin/jq -r '[.keyboards[] | select(.main)][0].active_keymap // ""')"
-    case "$keymap" in
-      *Dvorak*) echo "DV" ;;
-      *)        echo "US" ;;
+    variant="$(${pkgs.setxkbmap}/bin/setxkbmap -display "''${DISPLAY:-:0}" -query 2>/dev/null \
+      | ${pkgs.gnugrep}/bin/grep -E '^variant:' | ${pkgs.gawk}/bin/awk '{print $2}')"
+    case "$variant" in
+      dvorak) echo "DV" ;;
+      *)      echo "US" ;;
     esac
   '';
 
   kbToggleScript = pkgs.writeShellScript "waybar-kb-toggle" ''
     set -eu
-    hyprctl switchxkblayout all next >/dev/null
+    variant="$(${pkgs.setxkbmap}/bin/setxkbmap -display "''${DISPLAY:-:0}" -query 2>/dev/null \
+      | ${pkgs.gnugrep}/bin/grep -E '^variant:' | ${pkgs.gawk}/bin/awk '{print $2}')"
+    if [ "$variant" = "dvorak" ]; then
+      ${pkgs.setxkbmap}/bin/setxkbmap -display "''${DISPLAY:-:0}" us
+    else
+      ${pkgs.setxkbmap}/bin/setxkbmap -display "''${DISPLAY:-:0}" us dvorak
+    fi
     ${pkgs.procps}/bin/pkill -RTMIN+10 waybar || true
   '';
 
@@ -88,7 +93,6 @@ in {
           "custom/kblayout"
           "custom/separator"
           "wireplumber"
-          "tray"
           "custom/power"
         ];
 
@@ -104,7 +108,6 @@ in {
             "8" = [];
             # "9" = [];
           };
-          "on-click" = "activate";
           # "active-only" = false;
           # "all-outputs" = true;
           "format" = "{icon}";
@@ -132,7 +135,7 @@ in {
         memory = {
           interval = 1;
           format = " {used:0.1f}G/{total:0.1f}";
-          max-length = 10;
+          max-length = 16;
         };
 
         "hyprland/window" = {
@@ -150,8 +153,8 @@ in {
 
         network = {
           interval = 1;
-          format-ethernet = "  {bandwidthTotalBytes:>3}  ";
-          format-wifi = "  {bandwidthTotalBytes:>3}  ";
+          format-ethernet = "{bandwidthTotalBytes:>3}  ";
+          format-wifi = "{bandwidthTotalBytes:>3}  ";
           tooltip-format-wifi = "{ipaddr} ({signalStrength}%) ";
           tooltip-format = "{ifname} via {gwaddr} ";
           format-linked = "{ifname} (No IP) ";
