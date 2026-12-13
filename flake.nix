@@ -30,7 +30,7 @@
     overlay = import ./overlays/default.nix;
   in {
     overlays = {
-      default = overlay; # pkgs.warp-terminal, newer than nixpkgs
+      default = overlay; # local warp-terminal, anydesk override
     };
 
     # Linux-only; empty on darwin so `nix flake check` skips them.

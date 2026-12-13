@@ -66,7 +66,7 @@ sudo nixos-rebuild switch --flake ~/.config/nixos#pxndxs
 ```
 .
 ├── flake.nix                 # inputs + nixosConfigurations + homeConfigurations + formatter/devShells/checks
-├── nixos/                    # NixOS-only system config (configuration.nix, hardware-configuration.nix)
+├── nixos/                    # NixOS-only system config (configuration.nix, hardware-configuration.nix, sddm.nix)
 ├── home-manager/             # shared HM modules (canonical home.nix lives here)
 │   ├── home.nix              #   canonical NixOS HM profile: cli-base + Linux/GUI layer
 │   ├── cli-base.nix          #   shared CLI base for every profile (packages, shell, git, ssh, …)
@@ -78,16 +78,18 @@ sudo nixos-rebuild switch --flake ~/.config/nixos#pxndxs
 │   │   ├── cli-modern.nix       #  fd, ripgrep, tldr, dust, btop, procs, sd + programs.nh (OS-pure)
 │   │   ├── cli-modern-linux.nix #  playerctl, qalculate-qt                           (Linux-only)
 │   │   ├── dev.nix              #  pnpm, bun, fnm, deno, ngrok, stripe-cli, glab, gh
-│   │   └── gui.nix              #  warp-terminal, mangohud, karere                   (NixOS only)
+│   │   └── gui.nix              #  warp-terminal, programs.mangohud                  (NixOS only)
 │   ├── shell-integrations.nix  # programs.{zoxide,fzf,bat,eza,starship}.enable — binary + shell hook
 │   ├── zsh.nix + zsh/nix-helpers.zsh  # zsh config + rebuild helpers (hms, nrs, nfu, …) with a gum UI
-│   ├── git.nix · ssh.nix · direnv.nix · fonts.nix · jq.nix · neocats.nix · python.nix
-│   ├── brave.nix · kitty.nix · obs.nix                          # NixOS only (GUI)
-│   ├── hyprland.nix · waybar.nix · walker.nix · finder-theme.nix  # NixOS only (Wayland-bound or conflict)
+│   ├── git.nix · ssh.nix · direnv.nix · fonts.nix · jq.nix · neocats.nix · neopanda.nix · python.nix
+│   ├── brave.nix · kitty.nix · obs.nix · xdg-mime.nix           # NixOS only (GUI)
+│   ├── hyprland.nix · hyprglass.nix · waybar.nix · walker.nix · finder-theme.nix  # NixOS only (Wayland-bound or conflict)
 │   └── hypr/                 #   Hyprland Lua config: hyprland.lua + modules/*.lua, wallpapers
-├── overlays/default.nix      # overrides pkgs.warp-terminal with the local package
+├── overlays/default.nix      # local pkgs.warp-terminal + anydesk patchelf/hash override
 ├── pkgs/
-│   ├── brave-browser/        # local Brave stable + Nightly package (x86_64-linux only)
+│   ├── anydesk/              # hash pin for the overlay + update script
+│   ├── brave-browser/        # local Brave stable + Nightly package + update script (x86_64-linux only)
+│   ├── hyprglass/            # Liquid Glass Hyprland plugin + update script
 │   └── warp-terminal/        # local Warp package + versions/update script (Linux only)
 └── hosts/
     ├── ubuntu-mac/
@@ -108,7 +110,8 @@ Shell helpers from `home-manager/zsh/nix-helpers.zsh` (wrap [nh](https://github.
 |---|---|
 | `hms [-p] [profile]` | home-manager switch (auto-detects the profile; `-p` opens a picker) |
 | `nrs [host]` | nixos-rebuild switch (NixOS only) |
-| `nfu [inputs…]` | `nix flake update` + table of what changed, then offers `hms` |
+| `nfu [inputs…]` | `nix flake update` + table of what changed, then offers `hms` (user layer only; to update everything use `nup`) |
+| `npkgs [all\|warp\|brave\|anydesk\|hyprglass]` | bump the local packages with their `pkgs/*/update.sh` |
 | `nup [inputs…]` | update lock + local packages, build NixOS and home-manager, confirm, switch both (= `npkgs full`) |
 | `nclean` | clean old generations (asks first, shows space freed) |
 | `nsearch [query]` | search nixpkgs |
@@ -130,6 +133,8 @@ Repo tooling: `nix fmt` (nixfmt), `nix develop` (nixd, statix, deadnix), `nix fl
 sudo nixos-rebuild switch --flake ~/.config/nixos#pxndxs   # or: nrs
 home-manager switch --flake ~/.config/nixos#pxndxs@pxndxs  # or: hms
 ```
+
+To update everything and apply both: `nup`. Reboot afterwards if the kernel or Hyprland changed.
 
 ### 🐧 Ubuntu / non-NixOS
 
@@ -284,6 +289,10 @@ Pass `-b backup`: `home-manager switch --flake .#<profile> -b backup`. This rena
 |---|---|
 | `hyprland.nix` | Wayland-only compositor; host is X11. |
 | `waybar.nix` | Hyprland status bar; gnome-panel owns top bar. |
+| `hyprglass.nix` | Hyprland plugin. |
+| `walker.nix` | The launcher there is rofi, set up outside Nix. |
+| `finder-theme.nix` | The WhiteSur look is kept outside Nix. |
+| `xdg-mime.nix` | Would take over `mimeapps.list`; defaults point at NixOS apps. |
 | `brave.nix` | apt provides Brave. |
 | `kitty.nix` | Terminal comes from apt (Warp). |
 | `obs.nix` | Install via apt if/when needed. |
@@ -299,9 +308,8 @@ Strict CLI-only profile. Anything that ships a GUI, depends on a Linux composito
 
 | Module / bucket | Reason |
 |---|---|
-| `hyprland.nix`, `waybar.nix`, `walker.nix`, `finder-theme.nix` | Wayland / X11 stack; no compositor on macOS. |
-| `brave.nix`, `kitty.nix`, `obs.nix` | GUI apps — install via Homebrew cask. |
-| `chromium.nix` *(if reintroduced)* | `programs.chromium` HM module is Linux-bound. |
+| `hyprland.nix`, `hyprglass.nix`, `waybar.nix`, `walker.nix`, `finder-theme.nix` | Wayland / X11 stack; no compositor on macOS. |
+| `brave.nix`, `kitty.nix`, `obs.nix`, `xdg-mime.nix` | GUI apps and their defaults — install apps via Homebrew cask. |
 | `packages/gui.nix` | `warp-terminal`, `mangohud` — Linux GUI / Vulkan / Wayland. |
 | `packages/core-linux.nix` | `xclip` (X11), `clang_multi` (Linux multilib). |
 | `packages/cli-modern-linux.nix` | `playerctl` (MPRIS/D-Bus), `qalculate-qt` (Qt). |

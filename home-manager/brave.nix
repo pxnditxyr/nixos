@@ -1,5 +1,5 @@
-# Brave stable and Nightly, side by side. nixpkgs dropped its `brave`, so both
-# are the official GitHub .deb repackaged by pkgs/brave-browser (own profile
+# Brave stable and Nightly, side by side. nixpkgs' `brave` lags and has no
+# Nightly, so both are the official GitHub .deb repackaged by pkgs/brave-browser (own profile
 # dirs, own launchers: `brave-browser` and `brave-browser-nightly`). Built from
 # this HM's own pkgs (unfree already allowed in nixpkgs-config.nix) instead of
 # the flake's `packages` output, which is a second nixpkgs import.
