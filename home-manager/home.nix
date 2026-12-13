@@ -6,11 +6,13 @@
     ./packages/cli-modern-linux.nix
     ./packages/gui.nix
 
-    ./brave-nightly.nix
+    ./brave.nix
+    ./finder-theme.nix
     ./hyprland.nix
+    ./hyprglass.nix
     ./kitty.nix
     ./obs.nix
-    ./rofi.nix
+    ./walker.nix
     ./waybar.nix
     ./xdg-mime.nix
   ];

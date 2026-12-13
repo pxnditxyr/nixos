@@ -1,16 +1,6 @@
 final: prev: {
   warp-terminal = final.callPackage ../pkgs/warp-terminal { };
 
-  # Waybar 0.15.0 sends the legacy `dispatch workspace N`, which Hyprland
-  # >= 0.56 rejects in Lua config mode, so workspace clicks do nothing. Fixed
-  # on Waybar master only (PRs #5013/#5231), no release yet. Backport from
-  # Gentoo hyproverlay; `monitor = "current"` replaced by `on_current_monitor`
-  # (the `monitor` key makes Hyprland focus a monitor). Drop once nixpkgs
-  # ships a Waybar release containing those PRs.
-  waybar = prev.waybar.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ../patches/waybar-0.15.0-add-hyprland-lua-ipc.patch ];
-  });
-
   # patchelf 0.19.2 (nixpkgs stdenv since 2026-10-01) corrupts the non-PIE
   # AnyDesk binary when interpreter and rpath are set in one call or
   # interpreter first: overlapping PT_LOAD, ld.so SIGSEGV in dl_main. Set the
@@ -18,7 +8,20 @@ final: prev: {
   # nixpkgs pkgs/by-name/an/anydesk/package.nix, so re-diff it on each anydesk
   # bump. Drop once patchelf >= the fix for NixOS/patchelf#674 reaches nixpkgs
   # (see nixpkgs#576412).
-  anydesk = prev.anydesk.overrideAttrs (fa: old: {
+  #
+  # Also: AnyDesk sometimes re-uploads a tarball under the same version, which
+  # breaks nixpkgs' pinned hash (2026-11-03: same files, new .tar.gz bytes).
+  # pkgs/anydesk/pin.json (written by pkgs/anydesk/update.sh, `npkgs anydesk`)
+  # holds the hash upstream serves; it only applies while its version equals
+  # nixpkgs' version, so it turns itself off on the next bump.
+  anydesk = prev.anydesk.overrideAttrs (fa: old: let
+    pin = prev.lib.importJSON ../pkgs/anydesk/pin.json;
+  in (prev.lib.optionalAttrs (old.version == pin.version) {
+    src = prev.fetchurl {
+      url = "https://download.anydesk.com/linux/anydesk-${old.version}-amd64.tar.gz";
+      inherit (pin) hash;
+    };
+  }) // {
     postFixup = ''
       patchelf --set-rpath "${prev.lib.makeLibraryPath fa.buildInputs}" $out/bin/anydesk
       patchelf --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" $out/bin/anydesk

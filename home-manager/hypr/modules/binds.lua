@@ -3,9 +3,7 @@
 
 local terminal       = "warp-terminal"
 local fileManager    = "nautilus"
-local menu           = "rofi -show drun"
-local webSearch      = "hypr-web-search"
-local calculator     = "hypr-rofi-calc"
+local menu           = "walker" -- service started by home-manager/walker.nix
 local browser        = "brave-browser-nightly"
 local privateBrowser = "brave-browser-nightly --incognito"
 local screenshot     = [[grim -g "$(slurp)" - | swappy -f -]]
@@ -18,9 +16,7 @@ hl.bind(key("Return"),    hl.dsp.exec_cmd(terminal))
 hl.bind(key("E"),         hl.dsp.exec_cmd(fileManager))
 hl.bind(key("B"),         hl.dsp.exec_cmd(browser))
 hl.bind(key("SHIFT + B"), hl.dsp.exec_cmd(privateBrowser))
-hl.bind("ALT + Space",    hl.dsp.exec_cmd(menu))
-hl.bind(key("Space"),     hl.dsp.exec_cmd(webSearch))
-hl.bind(key("C"),         hl.dsp.exec_cmd(calculator))
+hl.bind(key("Space"),     hl.dsp.exec_cmd(menu))
 hl.bind(key("S"),         hl.dsp.exec_cmd(screenshot))
 
 -- Windows

@@ -51,6 +51,10 @@
   xz,
   binutils,
 
+  # "nightly" or "stable": both are the official GitHub .deb repackaged for
+  # Nix (nixpkgs dropped its `brave`), installed side by side.
+  channel ? "nightly",
+
   commandLineArgs ? "",
   pulseSupport ? stdenv.hostPlatform.isLinux,
   libpulseaudio,
@@ -64,25 +68,52 @@
 }:
 
 let
-  pname = "brave-browser-nightly";
-  version = "1.90.79";
+  # Per-channel names. Bump `version` + `hash` by hand (see update.sh):
+  #   nix store prefetch-file <url> --json | jq -r .hash
+  channels = {
+    nightly = {
+      pname = "brave-browser-nightly";
+      version = "1.103.31";
+      hash = "sha256-xV3CqjQtHpk6zNF4kZyHI2ny6lokWDN262GI3mi+7d0=";
+      debName = "brave-browser-nightly";
+      dir = "brave-nightly"; # /opt/brave.com/<dir>
+      bin = "brave-browser-nightly"; # launcher script and our bin/ entry
+      usrBin = "brave-browser-nightly"; # what the .desktop files call in the .deb
+      desktops = [ "brave-browser-nightly" "com.brave.Browser.nightly" ];
+      iconName = "brave-browser-nightly";
+      iconSuffix = "_nightly";
+      description = c.description;
+    };
+    stable = {
+      pname = "brave-browser";
+      version = "1.101.63";
+      hash = "sha256-jbM7GhDiKXbR9f1fEN5DybnI3EWi3n/NJx4g5t5lA5Y=";
+      debName = "brave-browser";
+      dir = "brave";
+      bin = "brave-browser";
+      usrBin = "brave-browser-stable";
+      desktops = [ "brave-browser" "com.brave.Browser" ];
+      iconName = "brave-browser";
+      iconSuffix = "";
+      description = "Brave browser, stable channel (GitHub release .deb repackaged for Nix)";
+    };
+  };
+  c = channels.${channel};
+  inherit (c) pname version;
 
+  # GitHub only ships an x86_64 .deb for these channels.
   allArchives = {
     x86_64-linux = {
-      url = "https://github.com/brave/brave-browser/releases/download/v${version}/brave-browser-nightly_${version}_amd64.deb";
-      # Reemplaza si fijas otra versión:
-      # nix store prefetch-file <url> --json | jq -r .hash
-      hash = "sha256-PIdbxBWQQZ8eVXyOB5VumRfaarAcVpG1Bli68tNxqF8=";
+      url = "https://github.com/brave/brave-browser/releases/download/v${version}/${c.debName}_${version}_amd64.deb";
+      inherit (c) hash;
     };
-    # GitHub Nightly no publica .deb arm64 de forma consistente.
-    # Si aparece en un release futuro, agrega su URL/hash aquí.
   };
 
   archive =
     if builtins.hasAttr stdenv.hostPlatform.system allArchives then
       allArchives.${stdenv.hostPlatform.system}
     else
-      throw "brave-browser-nightly: unsupported platform ${stdenv.hostPlatform.system} for GitHub .deb";
+      throw "${pname}: unsupported platform ${stdenv.hostPlatform.system} for GitHub .deb";
 
   inherit (lib)
     optional
@@ -197,51 +228,49 @@ stdenv.mkDerivation {
     cp -R usr/share "$out"
     cp -R opt "$out"
 
-    export BINARYWRAPPER="$out/opt/brave.com/brave-nightly/brave-browser-nightly"
+    export BINARYWRAPPER="$out/opt/brave.com/${c.dir}/${c.bin}"
     substituteInPlace "$BINARYWRAPPER" \
       --replace-fail /bin/bash ${stdenv.shell} \
       --replace-fail 'CHROME_WRAPPER' 'WRAPPER'
 
-    ln -sf "$BINARYWRAPPER" "$out/bin/brave-browser-nightly"
+    ln -sf "$BINARYWRAPPER" "$out/bin/${c.bin}"
 
-    for exe in "$out/opt/brave.com/brave-nightly/"{brave,chrome_crashpad_handler}; do
+    for exe in "$out/opt/brave.com/${c.dir}/"{brave,chrome_crashpad_handler}; do
       patchelf \
         --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" \
         --set-rpath "${rpath}" \
         "$exe"
     done
 
-    for desktop in \
-      "$out/share/applications/brave-browser-nightly.desktop" \
-      "$out/share/applications/com.brave.Browser.nightly.desktop"; do
+    for desktop in ${lib.concatMapStringsSep " " (n: ''"$out/share/applications/${n}.desktop"'') c.desktops}; do
       if [ -f "$desktop" ]; then
         substituteInPlace "$desktop" \
-          --replace-fail /usr/bin/brave-browser-nightly "$out/bin/brave-browser-nightly"
+          --replace-fail /usr/bin/${c.usrBin} "$out/bin/${c.bin}"
       fi
     done
 
-    if [ -f "$out/share/gnome-control-center/default-apps/brave-browser-nightly.xml" ]; then
-      substituteInPlace "$out/share/gnome-control-center/default-apps/brave-browser-nightly.xml" \
+    if [ -f "$out/share/gnome-control-center/default-apps/${c.bin}.xml" ]; then
+      substituteInPlace "$out/share/gnome-control-center/default-apps/${c.bin}.xml" \
         --replace-fail /opt/brave.com "$out/opt/brave.com"
     fi
 
-    if [ -f "$out/share/menu/brave-browser-nightly.menu" ]; then
-      substituteInPlace "$out/share/menu/brave-browser-nightly.menu" \
+    if [ -f "$out/share/menu/${c.bin}.menu" ]; then
+      substituteInPlace "$out/share/menu/${c.bin}.menu" \
         --replace-fail /opt/brave.com "$out/opt/brave.com"
     fi
 
-    substituteInPlace "$out/opt/brave.com/brave-nightly/default-app-block" \
+    substituteInPlace "$out/opt/brave.com/${c.dir}/default-app-block" \
       --replace-fail /opt/brave.com "$out/opt/brave.com"
 
     for icon in 16 24 32 48 64 128 256; do
       mkdir -p "$out/share/icons/hicolor/''${icon}x''${icon}/apps"
       ln -sf \
-        "$out/opt/brave.com/brave-nightly/product_logo_''${icon}_nightly.png" \
-        "$out/share/icons/hicolor/''${icon}x''${icon}/apps/brave-browser-nightly.png"
+        "$out/opt/brave.com/${c.dir}/product_logo_''${icon}${c.iconSuffix}.png" \
+        "$out/share/icons/hicolor/''${icon}x''${icon}/apps/${c.iconName}.png"
     done
 
-    ln -sf ${xdg-utils}/bin/xdg-settings "$out/opt/brave.com/brave-nightly/xdg-settings"
-    ln -sf ${xdg-utils}/bin/xdg-mime "$out/opt/brave.com/brave-nightly/xdg-mime"
+    ln -sf ${xdg-utils}/bin/xdg-settings "$out/opt/brave.com/${c.dir}/xdg-settings"
+    ln -sf ${xdg-utils}/bin/xdg-mime "$out/opt/brave.com/${c.dir}/xdg-mime"
 
     runHook postInstall
   '';
@@ -272,7 +301,7 @@ stdenv.mkDerivation {
   '';
 
   installCheckPhase = ''
-    "$out/opt/brave.com/brave-nightly/brave" --version
+    "$out/opt/brave.com/${c.dir}/brave" --version
   '';
 
   meta = {
@@ -281,6 +310,6 @@ stdenv.mkDerivation {
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
     license = lib.licenses.mpl20;
     platforms = [ "x86_64-linux" ];
-    mainProgram = "brave-browser-nightly";
+    mainProgram = c.bin;
   };
 }

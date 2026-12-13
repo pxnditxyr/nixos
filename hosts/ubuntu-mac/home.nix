@@ -1,5 +1,5 @@
 # Ubuntu X11 (GNOME Flashback, WhiteSur look kept outside Nix): CLI only.
-# No rofi.nix: it would clobber the hand-tuned ~/.config/rofi/whitesur.rasi.
+# No walker.nix: the hand-tuned WhiteSur Spotlight (rofi) setup stays outside Nix.
 #   home-manager switch --flake ~/.config/nixos#pxndxs@ubuntu-mac -b backup
 {
   inputs,

@@ -33,17 +33,21 @@ hl.config({
             offset       = { 2, 2 },
         },
 
-        -- Light blur for performance.
+        -- Glass: heavier blur so translucent layers (walker, see rules.lua)
+        -- read as frosted. ignore_opacity keeps blur at full strength on
+        -- translucent clients.
         blur = {
             enabled           = true,
-            size              = 5,
-            passes            = 2,
-            vibrancy          = 0.2,
+            size              = 8,
+            passes            = 3,
+            vibrancy          = 0.35,
+            vibrancy_darkness = 0.1,
             new_optimizations = true,
-            ignore_opacity    = false,
+            ignore_opacity    = true,
             xray              = false,
-            contrast          = 0.9,
-            brightness        = 1.0,
+            contrast          = 1.0,
+            brightness        = 1.05,
+            noise             = 0.02,
         },
     },
 

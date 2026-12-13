@@ -10,7 +10,7 @@ let
     size = 24;
   };
 
-  # Palette shared with rofi/waybar: purple accent on dark glass.
+  # Palette shared with walker/waybar: purple accent on dark glass.
   text = "#F5F5F7";
   accent = "#9D6EFF";
   accentHover = "#C4A7FF";

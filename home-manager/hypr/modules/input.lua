@@ -7,7 +7,7 @@ hl.config({
         kb_layout  = "us,us",
         kb_variant = "dvorak,",
         kb_model   = "",
-        kb_options = "",
+        kb_options = "compose:caps", -- Caps Lock = Compose key (¡ ¿ ñ á é ...)
         kb_rules   = "",
 
         follow_mouse = 1,

@@ -41,9 +41,11 @@
         config.allowUnfree = true;
       };
     in nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (let
-      bravePkg = pkgs.callPackage ./pkgs/brave-nightly { };
+      bravePkg = pkgs.callPackage ./pkgs/brave-browser { channel = "nightly"; };
+      braveStablePkg = pkgs.callPackage ./pkgs/brave-browser { channel = "stable"; };
     in {
       "brave-nightly" = bravePkg;
+      "brave" = braveStablePkg;
       "warp-terminal" = pkgs.warp-terminal;
       default = bravePkg;
     }));

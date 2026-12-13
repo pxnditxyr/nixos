@@ -4,13 +4,15 @@
 #   hms [-p] [perfil]   Home-manager Switch   (USER layer, all platforms)
 #   nrs [host]          Nixos-Rebuild Switch  (SYSTEM layer, NixOS only)
 #   nfu [inputs…]       Nix Flake Update      (diff table + optional hms)
+#   npkgs [all|pkgs…]   bump the locally packaged software (warp brave anydesk hyprglass)
+#   nup [inputs…]       update lock + packages, build both, then switch (= npkgs full)
 #   nclean              nh clean, shows reclaimed space
 #   nsearch [query]     nh search (prompts when empty)
 #   ngen [--system]     pick + activate a previous generation
 #   nixprofiles         list homeConfigurations keys
 #   nxhelp              this list, as a card
 #
-# hms and nrs are strictly separate; never chained. Every helper falls back
+# hms and nrs are separate; only nup chains them. Every helper falls back
 # to plain text when stdout is not a TTY, gum is missing, NO_COLOR is set or
 # TERM=dumb.
 #
@@ -335,13 +337,13 @@ _nx_git_rows() {
   dirty=$(git -C $d status --porcelain 2>/dev/null | wc -l | tr -d ' ')
   ahead=$(git -C $d rev-list --count '@{upstream}..HEAD' 2>/dev/null)
   v="$(_nx_c yellow "$branch" bold)  "
-  if (( dirty )); then v+="$(_nx_chip orange "${_NX_I[dot]} $dirty sin commit")"
-  else                 v+="$(_nx_chip lime "${_NX_I[check]} limpio")"
+  if (( dirty )); then v+="$(_nx_chip orange "${_NX_I[dot]} $dirty uncommitted")"
+  else                 v+="$(_nx_chip lime "${_NX_I[check]} clean")"
   fi
-  (( ahead )) && v+=" $(_nx_chip blue "${_NX_I[up]} $ahead sin push")"
-  reply=("$(_nx_row yellow "${_NX_I[branch]}" rama "$v")")
+  (( ahead )) && v+=" $(_nx_chip blue "${_NX_I[up]} $ahead unpushed")"
+  reply=("$(_nx_row yellow "${_NX_I[branch]}" branch "$v")")
   for f in ${(f)"$(git -C $d ls-files --others --exclude-standard -- '*.nix' 2>/dev/null)"}; do
-    reply+=("$(_nx_row orange "${_NX_I[warn]}" 'sin git' "$(_nx_c amber "$(_nx_safe "$f")")  $(_nx_c dim 'el flake no lo ve · git add')")")
+    reply+=("$(_nx_row orange "${_NX_I[warn]}" 'no git' "$(_nx_c amber "$(_nx_safe "$f")")  $(_nx_c dim 'invisible to the flake · git add')")")
   done
 }
 
@@ -377,10 +379,10 @@ _nx_done_ok() {   # <gen> <rollback cmd> [extra chips…]
     "$(_nx_chip violet "${_NX_I[undo]} $2")"
 }
 _nx_done_fail() { # <status>
-  _nx_banner red "${_NX_I[fail]}  FALLÓ" \
-    "$(_nx_chip red "código $1")" \
+  _nx_banner red "${_NX_I[fail]}  FAILED" \
+    "$(_nx_chip red "code $1")" \
     "$(_nx_chip blue "${_NX_I[clock]} $(_nx_dur $_NX_ELAPSED)")" \
-    "$(_nx_chip dim "${_NX_I[search]} revisa el error arriba")"
+    "$(_nx_chip dim "${_NX_I[search]} check the error above")"
 }
 
 # ── Profiles ──────────────────────────────────────────────────────────────
@@ -397,13 +399,13 @@ nixprofiles() {
     local list
     # Only replace the cache on a successful, non-empty eval, so a broken
     # flake doesn't leave an empty cache that looks valid.
-    list=$(_nx_spin "evaluando perfiles del flake…" \
+    list=$(_nx_spin "evaluating flake profiles…" \
       nix eval "${_NIX_FLAKE}#homeConfigurations" --apply builtins.attrNames --json 2>/dev/null \
       | jq -r '.[]' 2>/dev/null)
     if [[ -n $list ]]; then
       print -r -- "$list" > "$_NIX_PROFILE_CACHE.$$" && mv -f "$_NIX_PROFILE_CACHE.$$" "$_NIX_PROFILE_CACHE"
     elif [[ ! -s "$_NIX_PROFILE_CACHE" ]]; then
-      _nx_warn "SIN PERFILES" "nix eval falló" " $(_nx_c dim 'revisa: nix flake check')" >&2
+      _nx_warn "NO PROFILES" "nix eval failed" " $(_nx_c dim 'check: nix flake check')" >&2
       return 1
     fi
   fi
@@ -428,7 +430,7 @@ _nx_pick_profile() {
     echo "valid: $(nixprofiles | paste -sd, -)" >&2
     return 1
   fi
-  gum choose --header "${_NX_I[nix]}  Elige perfil home-manager" \
+  gum choose --header "${_NX_I[nix]}  Pick a home-manager profile" \
     $_NX_CHOOSE_STYLE --cursor "${_NX_I[star]} " --selected "$(_hm_profile)" \
     ${(f)"$(nixprofiles | cat)"}
 }
@@ -450,7 +452,7 @@ hms() {
 
   _nx_git_rows
   _nx_card teal "${_NX_I[home]}" "HOME-MANAGER SWITCH" "nh home switch" \
-    "$(_nx_row pink "${_NX_I[user]}" perfil "$(_nx_c pink "$profile" bold)")" \
+    "$(_nx_row pink "${_NX_I[user]}" profile "$(_nx_c pink "$profile" bold)")" \
     "$(_nx_host_row)" \
     "${reply[@]}" \
     "$(_nx_inputs_row nixpkgs home-manager)"
@@ -459,12 +461,12 @@ hms() {
   if _nx_run nh home switch "$_NIX_FLAKE" -c "$profile" -b backup; then
     print
     _nx_done_ok "$(_nx_gen "$(_nx_hm_profile_link)")" ngen
-    _nx_notify "home-manager aplicado ($profile)" $_NX_ELAPSED
+    _nx_notify "home-manager applied ($profile)" $_NX_ELAPSED
   else
     local st=$?
     print
     _nx_done_fail $st
-    _nx_notify "home-manager falló ($profile)" $_NX_ELAPSED
+    _nx_notify "home-manager failed ($profile)" $_NX_ELAPSED
     return $st
   fi
 }
@@ -473,9 +475,9 @@ hms() {
 nrs() {
   local _NX_FANCY; _nx_begin
   if ! _is_nixos; then
-    _nx_card red "${_NX_I[fail]}" "SOLO NIXOS" "nrs = nixos-rebuild switch" \
+    _nx_card red "${_NX_I[fail]}" "NIXOS ONLY" "nrs = nixos-rebuild switch" \
       "$(_nx_host_row)" \
-      "$(_nx_row pink "${_NX_I[home]}" usa "$(_nx_c pink hms bold)  $(_nx_c dim 'para la capa de usuario')")" >&2
+      "$(_nx_row pink "${_NX_I[home]}" use "$(_nx_c pink hms bold)  $(_nx_c dim 'for the user layer')")" >&2
     return 1
   fi
   local host="${1:-$(hostname -s)}"
@@ -491,16 +493,16 @@ nrs() {
   if _nx_run nh os switch "$_NIX_FLAKE" -H "$host"; then
     local -a extra
     if [[ "$(readlink /run/booted-system/kernel)" != "$(readlink /run/current-system/kernel)" ]]; then
-      extra=("$(_nx_chip yellow "${_NX_I[reboot]} reinicio recomendado")")
+      extra=("$(_nx_chip yellow "${_NX_I[reboot]} reboot recommended")")
     fi
     print
     _nx_done_ok "$(_nx_gen /nix/var/nix/profiles/system)" "ngen --system" "${extra[@]}"
-    _nx_notify "NixOS aplicado ($host)" $_NX_ELAPSED
+    _nx_notify "NixOS applied ($host)" $_NX_ELAPSED
   else
     local st=$?
     print
     _nx_done_fail $st
-    _nx_notify "NixOS falló ($host)" $_NX_ELAPSED
+    _nx_notify "NixOS failed ($host)" $_NX_ELAPSED
     return $st
   fi
 }
@@ -513,9 +515,9 @@ nfu() {
   before=$(mktemp) && cp "$lock" "$before"
 
   _nx_card violet "${_NX_I[update]}" "NIX FLAKE UPDATE" "flake.lock" \
-    "$(_nx_row violet "${_NX_I[update]}" alcance "${*:-$(_nx_c white todos)}")" \
+    "$(_nx_row violet "${_NX_I[update]}" scope "${*:-$(_nx_c white all)}")" \
     "$(_nx_inputs_row ${(f)"$(jq -r '.nodes.root.inputs | keys[]' "$lock" 2>/dev/null)"})"
-  _nx_run _nx_spin "actualizando flake.lock…" \
+  _nx_run _nx_spin "updating flake.lock…" \
     nix flake update --flake "$_NIX_FLAKE" "$@"
   local st=$?
   if (( st )); then
@@ -539,17 +541,17 @@ nfu() {
 
   if [[ -z $rows ]]; then
     print
-    _nx_banner green "${_NX_I[check]}  TODO AL DÍA" \
+    _nx_banner green "${_NX_I[check]}  UP TO DATE" \
       "$(_nx_chip blue "${_NX_I[clock]} $(_nx_dur $_NX_ELAPSED)")"
     return 0
   fi
 
   # gum table --print paints the first data row with the header style, so the
   # header is coloured inline instead and both styles stay neutral.
-  local csv="$(_nx_c pink '  input' bold),$(_nx_c pink antes bold),$(_nx_c pink después bold),$(_nx_c pink Δ bold)"
+  local csv="$(_nx_c pink '  input' bold),$(_nx_c pink before bold),$(_nx_c pink after bold),$(_nx_c pink Δ bold)"
   local name orev ots nrev nts
   while IFS=$'\t' read -r name orev ots nrev nts; do
-    local od='—' nd='—' delta='nuevo'
+    local od='—' nd='—' delta='new'
     (( ots )) && od="$orev  $(strftime %Y-%m-%d $ots)"
     (( nts )) && nd="$nrev  $(strftime %Y-%m-%d $nts)"
     (( ots && nts )) && delta="+$(( (nts - ots) / 86400 ))d"
@@ -564,15 +566,163 @@ nfu() {
   else
     print -r -- "$csv" | column -t -s,
   fi
-  _nx_banner green "${_NX_I[ok]}  ACTUALIZADO" \
+  _nx_banner green "${_NX_I[ok]}  UPDATED" \
     "$(_nx_chip lime "${_NX_I[pkg]} ${#${(f)rows}} input(s)")" \
     "$(_nx_chip blue "${_NX_I[clock]} $(_nx_dur $_NX_ELAPSED)")" \
     "$(_nx_chip violet "${_NX_I[undo]} git checkout flake.lock")"
 
-  if _nx_fancy && gum confirm "¿Aplicar ahora con hms?" --default=false \
+  if _nx_fancy && gum confirm "Apply now with hms?" --default=false \
       $_NX_CONFIRM_STYLE; then
     hms
   fi
+}
+
+# ── npkgs — bump the locally packaged software (pkgs/*/update.sh) ─────────
+# One update.sh per package; no args = all. Review the diff, then hms / nrs.
+
+# label<TAB>version, read from the files the update scripts rewrite.
+_npkgs_versions() {
+  local d="$_NIX_FLAKE/pkgs" ch pin
+  printf '%s\t%s\n' warp "$(jq -r '.linux_x86_64.version' "$d/warp-terminal/versions.json" 2>/dev/null)"
+  for ch in stable nightly; do
+    printf '%s\t%s\n' "brave ($ch)" \
+      "$(sed -n "/^    $ch = {/,/^    };/s/.*version = \"\(.*\)\";/\1/p" "$d/brave-browser/default.nix")"
+  done
+  pin=$(jq -r '(if .version == "" then "nixpkgs" else .version end) + " " + (.hash | .[7:13])' \
+    "$d/anydesk/pin.json" 2>/dev/null)
+  printf '%s\t%s\n' anydesk "$pin"
+  printf '%s\t%s\n' hyprglass "$(sed -n 's/^  version = "\(.*\)";/\1/p' "$d/hyprglass/default.nix")"
+}
+
+npkgs() {
+  [[ $1 == full ]] && { shift; nup "$@"; return }
+  local _NX_FANCY; _nx_begin
+  local -A scripts=(
+    warp      warp-terminal/update.sh
+    brave     brave-browser/update.sh
+    anydesk   anydesk/update.sh
+    hyprglass hyprglass/update.sh
+  )
+  local -a want failed
+  local w
+  want=(${@:-all})
+  (( ${want[(Ie)all]} )) && want=(warp brave anydesk hyprglass)
+  for w in $want; do
+    [[ -n ${scripts[$w]} ]] || { _nx_warn "UNKNOWN PACKAGE" "$w" "valid: all, ${(kj:, :)scripts}"; return 1 }
+  done
+
+  local before after total=0
+  before=$(_npkgs_versions)
+  _nx_card orange "${_NX_I[update]}" "NIX PACKAGES" "pkgs/*/update.sh" \
+    "$(_nx_row orange "${_NX_I[pkg]}" packages "${(j:  :)want}")" \
+    "$(_nx_row blue "${_NX_I[branch]}" branch "$(git -C "$_NIX_FLAKE" branch --show-current 2>/dev/null)")"
+
+  for w in $want; do
+    _nx_run _nx_spin "buscando $w…" "$_NIX_FLAKE/pkgs/${scripts[$w]}" || failed+=($w)
+    total=$(( total + _NX_ELAPSED ))
+  done
+  _NX_ELAPSED=$total
+  if (( ${#failed} )); then
+    print
+    _nx_banner red "${_NX_I[fail]}  FAILED" \
+      "$(_nx_chip red "${(j:, :)failed}")" \
+      "$(_nx_chip blue "${_NX_I[clock]} $(_nx_dur $total)")" \
+      "$(_nx_chip dim "${_NX_I[search]} run the update.sh by hand to see the error")"
+    return 1
+  fi
+
+  # label <TAB> old <TAB> new, changed rows only
+  after=$(_npkgs_versions)
+  local rows="" label old new
+  while IFS=$'\t' read -r label old new; do
+    [[ $old != "$new" ]] && rows+="$label"$'\t'"$old"$'\t'"$new"$'\n'
+  done < <(join -t $'\t' <(print -r -- "$before" | sort) <(print -r -- "$after" | sort))
+  rows=${rows%$'\n'}
+
+  print
+  if [[ -z $rows ]]; then
+    _nx_banner green "${_NX_I[check]}  UP TO DATE" \
+      "$(_nx_chip blue "${_NX_I[clock]} $(_nx_dur $total)")"
+    return 0
+  fi
+
+  # Same table style as nfu: header coloured inline (gum table --print paints
+  # the first data row with the header style otherwise).
+  local csv="$(_nx_c pink '  package' bold),$(_nx_c pink before bold),$(_nx_c pink after bold)"
+  while IFS=$'\t' read -r label old new; do
+    csv+=$'\n'"${_NX_I[pkg]} $label,$old,$new"
+  done <<< "$rows"
+  if _nx_fancy; then
+    print -r -- "$csv" | _nx_gum table --print --border rounded \
+      --border.foreground "${_NX_C[orange]}" --header.foreground "${_NX_C[white]}" \
+      --cell.foreground "${_NX_C[white]}" --selected.foreground "${_NX_C[white]}"
+  else
+    print -r -- "$csv" | column -t -s,
+  fi
+  _nx_banner green "${_NX_I[ok]}  UPDATED" \
+    "$(_nx_chip lime "${_NX_I[pkg]} ${#${(f)rows}} package(s)")" \
+    "$(_nx_chip blue "${_NX_I[clock]} $(_nx_dur $total)")" \
+    "$(_nx_chip violet "${_NX_I[undo]} git checkout pkgs")"
+  _nx_notify "packages updated" $total
+
+  if _nx_fancy && gum confirm "Apply now with hms? (anydesk needs nrs)" --default=false \
+      $_NX_CONFIRM_STYLE; then
+    hms
+  fi
+}
+
+# ── nup — update everything: lock + pkgs, build both, then switch ─────────
+# No args = every input. Nothing is applied unless both layers build; on any
+# earlier failure (or "no") the files it rewrote go back to how they were.
+nup() {
+  local _NX_FANCY; _nx_begin
+  _is_nixos || { _nx_banner red "${_NX_I[fail]}  NIXOS ONLY" >&2; return 1; }
+  setopt localoptions localtraps
+  trap 'return 130' INT
+  local d=$_NIX_FLAKE host=$(hostname -s) profile=$(_hm_profile)
+  local snap=${XDG_CACHE_HOME:-$HOME/.cache}/nup f p st applying=0
+  # Every file the update step rewrites; add here when adding a package.
+  local -a files=(flake.lock pkgs/warp-terminal/versions.json pkgs/brave-browser/default.nix
+    pkgs/anydesk/pin.json pkgs/hyprglass/default.nix)
+  for f in $files; do mkdir -p $snap/${f:h} && cp $d/$f $snap/$f || return; done
+
+  {
+    _nx_git_rows
+    _nx_card green "${_NX_I[update]}" "UPDATE ALL" "lock · pkgs · build · switch" \
+      "$(_nx_row pink "${_NX_I[server]}" host "$(_nx_c pink "$host" bold)")" \
+      "$(_nx_row pink "${_NX_I[user]}" profile "$(_nx_c pink "$profile" bold)")" \
+      "${reply[@]}"
+
+    _nx_rule "nix flake update"
+    _nx_run nix flake update --flake $d "$@" || return
+    for p in $d/pkgs/*/update.sh; do
+      _nx_rule "${p:h:t}/update.sh"
+      _nx_run $p; st=$?
+      (( st )) || continue
+      (( st == 130 )) && return 130
+      _nx_warn "UPDATE FAILED" "${p:h:t} keeps its previous version"
+      for f in ${(M)files:#pkgs/${p:h:t}/*}; do cp $snap/$f $d/$f; done
+    done
+    _nx_rule "nh os build"
+    _nx_run nh os build $d -H $host -o $snap/os-result || return
+    _nx_rule "nh home build"
+    _nx_run nh home build $d -c $profile -o $snap/home-result || return
+
+    gum confirm "Both built. Switch system and home?" $_NX_CONFIRM_STYLE || return
+    applying=1
+    _nx_rule "nh os switch"
+    _nx_run nh os switch $d -H $host || return
+    _nx_rule "nh home switch"
+    _nx_run nh home switch $d -c $profile -b backup || return
+    _nx_banner green "${_NX_I[ok]}  ALL UPDATED" \
+      "$(_nx_chip violet "${_NX_I[undo]} ngen · old files in $snap")"
+  } always {
+    if (( ! applying )); then
+      for f in $files; do cp $snap/$f $d/$f; done
+      _nx_warn "NOTHING APPLIED" "lock and package files restored"
+    fi
+    rm -f $snap/os-result $snap/home-result
+  }
 }
 
 # ── nclean — garbage-collect via nh, report reclaimed space ───────────────
@@ -583,8 +733,8 @@ nclean() {
   free_before=$(df -k /nix | awk 'NR==2 {print $4}')
 
   _nx_card amber "${_NX_I[broom]}" "NIX CLEAN" "nh clean $scope" \
-    "$(_nx_row blue "${_NX_I[disk]}" libre "$(_nx_c white "$(_nx_human_kb $free_before)") $(_nx_c dim 'en /nix')")" \
-    "$(_nx_row lime "${_NX_I[gen]}" conserva "$(_nx_chip lime '30 días')  $(_nx_chip lime '≥ 5 generaciones')")"
+    "$(_nx_row blue "${_NX_I[disk]}" free "$(_nx_c white "$(_nx_human_kb $free_before)") $(_nx_c dim 'on /nix')")" \
+    "$(_nx_row lime "${_NX_I[gen]}" keeps "$(_nx_chip lime '30 days')  $(_nx_chip lime '≥ 5 generations')")"
   _nx_rule "nh clean $scope"
 
   if _nx_run nh clean $scope --keep-since 30d --keep 5 --ask; then
@@ -592,12 +742,12 @@ nclean() {
     local freed=$(( free_after - free_before ))
     (( freed < 0 )) && freed=0
     print
-    _nx_banner green "${_NX_I[ok]}  LIMPIO" \
-      "$(_nx_chip lime "${_NX_I[trash]} $(_nx_human_kb $freed) liberados")" \
-      "$(_nx_chip blue "${_NX_I[disk]} $(_nx_human_kb $free_after) libres")"
+    _nx_banner green "${_NX_I[ok]}  CLEAN" \
+      "$(_nx_chip lime "${_NX_I[trash]} $(_nx_human_kb $freed) freed")" \
+      "$(_nx_chip blue "${_NX_I[disk]} $(_nx_human_kb $free_after) free")"
   else
     print
-    _nx_banner amber "${_NX_I[warn]}  CANCELADO"
+    _nx_banner amber "${_NX_I[warn]}  CANCELLED"
   fi
 }
 
@@ -606,13 +756,13 @@ nsearch() {
   local _NX_FANCY; _nx_begin
   local q="$*"
   if [[ -z $q ]] && _nx_interactive; then
-    q=$(gum input --prompt "${_NX_I[search]}  " --placeholder "paquete u opción…" \
+    q=$(gum input --prompt "${_NX_I[search]}  " --placeholder "package or option…" \
       --prompt.foreground "${_NX_C[teal]}" --cursor.foreground "${_NX_C[rose]}")
   fi
-  [[ -z $q ]] && { _nx_banner amber "${_NX_I[warn]}  BÚSQUEDA VACÍA" >&2; return 1; }
+  [[ -z $q ]] && { _nx_banner amber "${_NX_I[warn]}  EMPTY SEARCH" >&2; return 1; }
   local out
   out=$(_nx_spin "buscando “$q”…" nh search ${=q}) \
-    || { _nx_banner red "${_NX_I[fail]}  BÚSQUEDA FALLÓ" >&2; return 1; }
+    || { _nx_banner red "${_NX_I[fail]}  SEARCH FAILED" >&2; return 1; }
   print -r -- "$out"
 }
 
@@ -621,45 +771,45 @@ ngen() {
   local _NX_FANCY; _nx_begin
   if [[ $1 == --system ]]; then
     if ! _is_nixos; then
-      _nx_banner red "${_NX_I[fail]}  SOLO NIXOS" "$(_nx_chip dim 'ngen --system')" >&2
+      _nx_banner red "${_NX_I[fail]}  NIXOS ONLY" "$(_nx_chip dim 'ngen --system')" >&2
       return 1
     fi
-    _nx_card blue "${_NX_I[gen]}" "GENERACIONES DEL SISTEMA" "nh os info" \
-      "$(_nx_row lime "${_NX_I[gen]}" actual "$(_nx_chip lime "gen $(_nx_gen /nix/var/nix/profiles/system)")")"
+    _nx_card blue "${_NX_I[gen]}" "SYSTEM GENERATIONS" "nh os info" \
+      "$(_nx_row lime "${_NX_I[gen]}" current "$(_nx_chip lime "gen $(_nx_gen /nix/var/nix/profiles/system)")")"
     nh os info 2>/dev/null | head -15
-    _nx_interactive && gum confirm "¿Volver a la generación anterior del sistema?" --default=false $_NX_CONFIRM_STYLE \
+    _nx_interactive && gum confirm "Roll back to the previous system generation?" --default=false $_NX_CONFIRM_STYLE \
       && nh os rollback
     return
   fi
 
   local -a gens labels; local line id date gpath cur
   gens=(${(f)"$(home-manager generations 2>/dev/null)"})
-  (( ${#gens} )) || { _nx_banner red "${_NX_I[fail]}  SIN GENERACIONES" >&2; return 1; }
+  (( ${#gens} )) || { _nx_banner red "${_NX_I[fail]}  NO GENERATIONS" >&2; return 1; }
   if ! _nx_interactive; then print -rl -- $gens; return; fi
-  _nx_card pink "${_NX_I[gen]}" "GENERACIONES" "home-manager" \
-    "$(_nx_row lime "${_NX_I[gen]}" actual "$(_nx_chip lime "gen $(_nx_gen "$(_nx_hm_profile_link)")")")" \
-    "$(_nx_row blue "${_NX_I[clock]}" total "$(_nx_c white "${#gens}") $(_nx_c dim 'generaciones disponibles')")"
+  _nx_card pink "${_NX_I[gen]}" "GENERATIONS" "home-manager" \
+    "$(_nx_row lime "${_NX_I[gen]}" current "$(_nx_chip lime "gen $(_nx_gen "$(_nx_hm_profile_link)")")")" \
+    "$(_nx_row blue "${_NX_I[clock]}" total "$(_nx_c white "${#gens}") $(_nx_c dim 'generations available')")"
 
   # "2026-10-19 13:30 : id 13 -> /nix/store/…-home-manager-generation (current)"
   for line in $gens; do
     date=${line%% : *}; id=${${line#*id }%% *}; gpath=${${line#*-> }%% *}
-    cur=''; [[ $line == *'(current)' ]] && cur="   ${_NX_I[star]} actual"
+    cur=''; [[ $line == *'(current)' ]] && cur="   ${_NX_I[star]} current"
     labels+=("${_NX_I[gen]} gen ${(l:3:)id}   ${_NX_I[clock]} $date$cur"$'\x1f'"$id|$gpath")
   done
 
   local choice
-  choice=$(gum choose --header "${_NX_I[gen]}  Elige generación home-manager" \
+  choice=$(gum choose --header "${_NX_I[gen]}  Pick a home-manager generation" \
     $_NX_CHOOSE_STYLE --cursor "${_NX_I[arrow]} " --label-delimiter $'\x1f' --height 12 $labels) || return 1
   id=${choice%%|*}; gpath=${choice#*|}
 
-  if gum confirm "¿Activar la generación $id?" --default=false \
+  if gum confirm "Activate generation $id?" --default=false \
       $_NX_CONFIRM_STYLE; then
     if "$gpath/activate"; then
-      _nx_banner green "${_NX_I[ok]}  ACTIVADA" \
+      _nx_banner green "${_NX_I[ok]}  ACTIVATED" \
         "$(_nx_chip lime "${_NX_I[gen]} gen $id")" \
-        "$(_nx_chip dim 'abre una terminal nueva')"
+        "$(_nx_chip dim 'open a new terminal')"
     else
-      _nx_banner red "${_NX_I[fail]}  NO SE PUDO ACTIVAR" "$(_nx_chip red "gen $id")"
+      _nx_banner red "${_NX_I[fail]}  COULD NOT ACTIVATE" "$(_nx_chip red "gen $id")"
       return 1
     fi
   fi
@@ -670,19 +820,21 @@ nxhelp() {
   local _NX_FANCY; _nx_begin
   local -a rows; local spec cmd args desc color
   for spec in \
-    "teal|hms|[-p] [perfil]|home-manager switch" \
+    "teal|hms|[-p] [profile]|home-manager switch" \
     "blue|nrs|[host]|nixos-rebuild switch (NixOS)" \
-    "violet|nfu|[inputs…]|nix flake update + tabla de cambios" \
-    "amber|nclean||limpieza + espacio liberado" \
-    "lime|nsearch|[query]|buscar paquetes / opciones" \
-    "pink|ngen|[--system]|elegir y activar una generación" \
-    "yellow|nixprofiles|[--refresh]|perfiles del flake"; do
+    "violet|nfu|[inputs…]|nix flake update + change table" \
+    "green|nup|[inputs…]|update everything, build, then switch" \
+    "amber|nclean||garbage collect + space freed" \
+    "orange|npkgs|[packages…]|bump warp / brave / anydesk / hyprglass" \
+    "lime|nsearch|[query]|search packages / options" \
+    "pink|ngen|[--system]|pick and activate a generation" \
+    "yellow|nixprofiles|[--refresh]|flake profiles"; do
     color=${spec%%|*}; spec=${spec#*|}
     cmd=${spec%%|*}; spec=${spec#*|}
     args=${spec%%|*}; desc=${spec#*|}
     rows+=(" $(_nx_c $color "${_NX_I[arrow]}") $(_nx_c $color "${(r:12:)cmd}" bold)$(_nx_c dim "${(r:15:)args}")$(_nx_c white "$desc")")
   done
-  rows+=("" " $(_nx_c dim 'NO_COLOR=1 · NX_MOTION=0 sin animación · NX_ICONS=0 ASCII · NX_PROGRESS=1')")
+  rows+=("" " $(_nx_c dim 'NO_COLOR=1 · NX_MOTION=0 no animation · NX_ICONS=0 ASCII · NX_PROGRESS=1')")
   _nx_card teal "${_NX_I[nix]}" "NIX HELPERS" "~/.config/nixos" "${rows[@]}"
 }
 
@@ -701,3 +853,7 @@ _nfu() {
   compadd -a inputs
 }
 compdef _nfu nfu
+compdef _nfu nup
+
+_npkgs() { compadd -- full all warp brave anydesk hyprglass }
+compdef _npkgs npkgs

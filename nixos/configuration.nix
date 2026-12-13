@@ -77,7 +77,8 @@
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    jack.enable = true;
+    # JACK compat removed: deprecated (global LD_LIBRARY_PATH impurity) and
+    # nothing here uses it; for a JACK app run it under `pw-jack <app>`.
     #media-session.enable = true;
   };
 
@@ -151,7 +152,6 @@
     vlc
 
     android-studio
-    vicinae
 
     zenity
     openssl

@@ -75,19 +75,19 @@ sudo nixos-rebuild switch --flake ~/.config/nixos#pxndxs
 │   ├── packages/
 │   │   ├── core.nix             #  wget, curl, zip, unzip, unrar, gnumake            (OS-pure)
 │   │   ├── core-linux.nix       #  xclip, clang_multi                                (Linux-only)
-│   │   ├── cli-modern.nix       #  fd, ripgrep, tldr, dust, btop, procs, sd, yazi + programs.nh (OS-pure)
+│   │   ├── cli-modern.nix       #  fd, ripgrep, tldr, dust, btop, procs, sd + programs.nh (OS-pure)
 │   │   ├── cli-modern-linux.nix #  playerctl, qalculate-qt                           (Linux-only)
 │   │   ├── dev.nix              #  pnpm, bun, fnm, deno, ngrok, stripe-cli, glab, gh
 │   │   └── gui.nix              #  warp-terminal, mangohud, karere                   (NixOS only)
 │   ├── shell-integrations.nix  # programs.{zoxide,fzf,bat,eza,starship}.enable — binary + shell hook
 │   ├── zsh.nix + zsh/nix-helpers.zsh  # zsh config + rebuild helpers (hms, nrs, nfu, …) with a gum UI
 │   ├── git.nix · ssh.nix · direnv.nix · fonts.nix · jq.nix · neocats.nix · python.nix
-│   ├── brave-nightly.nix · kitty.nix · obs.nix                          # NixOS only (GUI)
-│   ├── hyprland.nix · waybar.nix · rofi.nix  # NixOS only (Wayland-bound or conflict)
+│   ├── brave.nix · kitty.nix · obs.nix                          # NixOS only (GUI)
+│   ├── hyprland.nix · waybar.nix · walker.nix · finder-theme.nix  # NixOS only (Wayland-bound or conflict)
 │   └── hypr/                 #   Hyprland Lua config: hyprland.lua + modules/*.lua, wallpapers
 ├── overlays/default.nix      # overrides pkgs.warp-terminal with the local package
 ├── pkgs/
-│   ├── brave-nightly/        # local Brave Nightly package      (x86_64-linux only)
+│   ├── brave-browser/        # local Brave stable + Nightly package (x86_64-linux only)
 │   └── warp-terminal/        # local Warp package + versions/update script (Linux only)
 └── hosts/
     ├── ubuntu-mac/
@@ -109,6 +109,7 @@ Shell helpers from `home-manager/zsh/nix-helpers.zsh` (wrap [nh](https://github.
 | `hms [-p] [profile]` | home-manager switch (auto-detects the profile; `-p` opens a picker) |
 | `nrs [host]` | nixos-rebuild switch (NixOS only) |
 | `nfu [inputs…]` | `nix flake update` + table of what changed, then offers `hms` |
+| `nup [inputs…]` | update lock + local packages, build NixOS and home-manager, confirm, switch both (= `npkgs full`) |
 | `nclean` | clean old generations (asks first, shows space freed) |
 | `nsearch [query]` | search nixpkgs |
 | `ngen [--system]` | pick a generation and activate it (rollback) |
@@ -283,11 +284,10 @@ Pass `-b backup`: `home-manager switch --flake .#<profile> -b backup`. This rena
 |---|---|
 | `hyprland.nix` | Wayland-only compositor; host is X11. |
 | `waybar.nix` | Hyprland status bar; gnome-panel owns top bar. |
-| `rofi.nix` | Would clobber `~/.config/rofi/whitesur.rasi` (Spotlight, hand-tuned). |
-| `brave-nightly.nix` | apt provides Brave Nightly. |
+| `brave.nix` | apt provides Brave. |
 | `kitty.nix` | Terminal comes from apt (Warp). |
 | `obs.nix` | Install via apt if/when needed. |
-| `packages/gui.nix` | warp-terminal, mangohud, karere — apt or unused. |
+| `packages/gui.nix` | warp-terminal, programs.mangohud — apt or unused. |
 
 Restore any of these by adding the import back to `hosts/ubuntu-mac/home.nix`.
 
@@ -299,11 +299,11 @@ Strict CLI-only profile. Anything that ships a GUI, depends on a Linux composito
 
 | Module / bucket | Reason |
 |---|---|
-| `hyprland.nix`, `waybar.nix`, `rofi.nix` | Wayland / X11 stack; no compositor on macOS. |
-| `brave-nightly.nix`, `kitty.nix`, `obs.nix` | GUI apps — install via Homebrew cask. |
+| `hyprland.nix`, `waybar.nix`, `walker.nix`, `finder-theme.nix` | Wayland / X11 stack; no compositor on macOS. |
+| `brave.nix`, `kitty.nix`, `obs.nix` | GUI apps — install via Homebrew cask. |
 | `chromium.nix` *(if reintroduced)* | `programs.chromium` HM module is Linux-bound. |
-| `packages/gui.nix` | `warp-terminal`, `mangohud`, `karere` — Linux GUI / Vulkan / Wayland. |
+| `packages/gui.nix` | `warp-terminal`, `mangohud` — Linux GUI / Vulkan / Wayland. |
 | `packages/core-linux.nix` | `xclip` (X11), `clang_multi` (Linux multilib). |
 | `packages/cli-modern-linux.nix` | `playerctl` (MPRIS/D-Bus), `qalculate-qt` (Qt). |
 
-The flake also gates the custom `brave-nightly` and `warp-terminal` derivations behind `pkgs.stdenv.hostPlatform.isLinux` via `lib.optionalAttrs`, so `nix flake check` on `aarch64-darwin` does not try to build them.
+The flake also gates the custom `brave`, `brave-nightly` and `warp-terminal` derivations behind `pkgs.stdenv.hostPlatform.isLinux` via `lib.optionalAttrs`, so `nix flake check` on `aarch64-darwin` does not try to build them.

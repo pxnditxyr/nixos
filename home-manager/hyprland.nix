@@ -1,53 +1,9 @@
 { pkgs, ... }:
 let
   # writeShellApplication: shellcheck and pinned deps fail at build, not at keypress.
-  rofiCalc = pkgs.writeShellApplication {
-    name = "hypr-rofi-calc";
-    runtimeInputs = with pkgs; [ rofi libqalculate wl-clipboard libnotify ];
-    text = ''
-      while :; do
-        calc=$(rofi -dmenu -p "Calculator" -theme-str 'window {width: 50%;}' || true)
-        [ -n "$calc" ] || exit 0
-
-        # -t: terse, print only the result (not "expr = result").
-        result=$(qalc -t "$calc" 2>/dev/null | tail -n 1)
-
-        action=$(printf '%s\n' "Copy to clipboard" "New calculation" \
-          | rofi -dmenu -p "Result: $result" || true)
-        case $action in
-          "Copy to clipboard")
-            printf '%s' "$result" | wl-copy
-            notify-send "Calculator" "Result copied: $result"
-            exit 0 ;;
-          "New calculation") continue ;;
-          *) exit 0 ;;
-        esac
-      done
-    '';
-  };
-
-  webSearch = pkgs.writeShellApplication {
-    name = "hypr-web-search";
-    runtimeInputs = with pkgs; [ rofi jq xdg-utils ];
-    text = ''
-      query=$(rofi -dmenu -p " " -theme-str 'window {width: 50%;}' || true)
-      [ -n "$query" ] || exit 0
-
-      # URL: explicit scheme, or one word that looks like a domain
-      # ("node.js docs" has a space, so it is a search).
-      if [[ $query =~ ^https?:// ]]; then
-        xdg-open "$query"
-      elif [[ $query != *" "* && $query =~ \.[a-zA-Z]{2,}(/|$) ]]; then
-        xdg-open "https://$query"
-      else
-        xdg-open "https://www.google.com/search?q=$(jq -rn --arg q "$query" '$q | @uri')"
-      fi
-    '';
-  };
-
   wallpaperPicker = pkgs.writeShellApplication {
     name = "hypr-wallpaper";
-    runtimeInputs = with pkgs; [ rofi awww libnotify findutils coreutils ];
+    runtimeInputs = with pkgs; [ walker awww libnotify findutils coreutils ];
     text = ''
       dir="$HOME/.config/hypr/wallpapers"
       if [ ! -d "$dir" ]; then
@@ -56,7 +12,7 @@ let
       fi
 
       selected=$(find -L "$dir" -maxdepth 1 -type f -printf '%f\n' | sort \
-        | rofi -dmenu -i -p "Select wallpaper" || true)
+        | walker --dmenu --placeholder "Select wallpaper" || true)
       [ -n "$selected" ] || exit 0
 
       awww img "$dir/$selected" --transition-type fade
@@ -64,42 +20,56 @@ let
     '';
   };
 
-  windowSwitcher = pkgs.writeShellApplication {
-    name = "hypr-window-switcher";
-    runtimeInputs = with pkgs; [ rofi jq libnotify ];
-    text = ''
-      # "address<TAB>workspace: class — title"; the address (hidden from the
-      # visible text by rofi's -display-columns) is what we focus, so titles
-      # with ":" or regex characters work.
-      windows=$(hyprctl clients -j \
-        | jq -r '.[] | "\(.address)\t\(.workspace.id): \(.class) — \(.title)"')
-      if [ -z "$windows" ]; then
-        notify-send "No windows found"
-        exit 0
-      fi
-
-      selected=$(printf '%s\n' "$windows" \
-        | rofi -dmenu -i -p "Switch to window" -display-columns 2 -display-column-separator '\t' || true)
-      [ -n "$selected" ] || exit 0
-
-      hyprctl dispatch "hl.dsp.focus({ window = \"address:''${selected%%$'\t'*}\" })"
-    '';
-  };
 in
 {
   # Electron/Chromium on Wayland; here so non-Wayland hosts don't get it.
   home.sessionVariables.NIXOS_OZONE_WL = "1";
 
+  # Walker lists .desktop entries only; this makes the picker searchable.
+  xdg.desktopEntries.hypr-wallpaper = {
+    name = "Wallpaper";
+    comment = "Pick a desktop wallpaper";
+    exec = "hypr-wallpaper";
+    icon = "preferences-desktop-wallpaper";
+    terminal = false;
+  };
+
   home.packages = [
-    rofiCalc
-    webSearch
     wallpaperPicker
-    windowSwitcher
     pkgs.pavucontrol # waybar volume click
     pkgs.qt6Packages.qt6ct # QT_QPA_PLATFORMTHEME=qt6ct (hypr/modules/env.lua)
   ];
 
-  services.dunst.enable = true;
+  # Notifications (D-Bus activated), polkit prompts (user service, started
+  # by graphical-session.target under UWSM) and the screen locker.
+  # Glass notifications: alpha lives in the colour (`transparency` is X11-only);
+  # blur comes from the `notifications` layer rule in hypr/modules/rules.lua.
+  services.dunst = {
+    enable = true;
+    settings = {
+      global = {
+        origin = "top-right";
+        offset = "(16, 16)";
+        width = "(300, 380)";
+        gap_size = 10;
+        corner_radius = 24;
+        frame_width = 1;
+        frame_color = "#ffffff66"; # rim light, visible on light backgrounds too
+        background = "#1a1a2466"; # rgba(26,26,36,0.40): lighter tint so blur/backdrop show
+        foreground = "#F5F5F7";
+        padding = 14;
+        horizontal_padding = 18;
+        icon_corner_radius = 12;
+        highlight = "#9D6EFF";
+      };
+      urgency_low.background = "#1a1a2466";
+      urgency_normal.background = "#1a1a2466";
+      urgency_critical = {
+        background = "#3a1a2480";
+        frame_color = "#ff5f7a80";
+      };
+    };
+  };
   services.hyprpolkitagent.enable = true;
   programs.hyprlock = {
     enable = true;

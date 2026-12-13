@@ -8,7 +8,6 @@
     btop
     procs
     sd
-    yazi
   ];
 
   # Module rather than package so NH_FLAKE points at this repo.
